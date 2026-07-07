@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>バーチャル🚲日本一周</title>
+    <style>
+        :root { 
+            --primary-blue: #007bff; 
+            --soft-blue: #5c9ce6; 
+            --soft-blue-hover: #4a8bd6;
+            --accent-orange: #ff9800; 
+            --bg-gray: #f0f4f8; 
+            --success-green: #28a745; 
+            --danger-red: #dc3545; 
+        }
+        
+        /* スマホのツールバーを含まない「実際の画面の高さ（dvh）」に完全固定 */
+        html, body {
+            height: 100vh;
+            height: 100dvh; 
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            text-align: center; 
+            background: var(--bg-gray); 
+            color: #333; 
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* 表示領域：下部タブバー（70px）の上のエリア */
+        #app-container { 
+            position: relative;
+            height: calc(100vh - 70px);
+            height: calc(100dvh - 70px);
+            width: 100%;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        
+        /* 各タブの共通設定 */
+        .tab-content {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            box-sizing: border-box;
+            padding: 10px 14px;
+        }
+
+        /* メイン画面：最上部・最下部を固定し、中央（カード群）を限界まで引き伸ばす */
+        #tab-main.tab-content.active { 
+            display: flex !important; 
+            flex-direction: column;
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; 
+        }
+
+        /* 履歴・図鑑・整備：下部のスクロール用余白を30pxに縮小して最適化 */
+        #tab-log.tab-content, #tab-collection.tab-content, #tab-setting.tab-content {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 30px; 
+        }
+        #tab-log.tab-content.active, #tab-collection.tab-content.active, #tab-setting.tab-content.active { 
+            display: block !important; 
+        }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .tab-content.active { animation: fadeIn 0.3s ease; }
+
+        /* タイトル：サイズアップ＆上部に余白 */
+        .app-title { 
+            font-size: 1.35rem; 
+            font-weight: bold; 
+            margin-top: 8px; 
+            padding: 4px 0 6px 0; 
+            margin-bottom: 0; 
+            flex-shrink: 0; 
+        }
+
+        /* カードコンテナ：小さいスマホ用に下の余白を少しだけ柔軟に調整（最大20px） */
+        .responsive-outer-container {
+            flex: 1; 
+            display: flex;
+            flex-direction: column;
+            gap: clamp(8px, 0.5vh, 16px); 
+            width: 100%;
+            margin-bottom: clamp(10px, 2vh, 20px); 
+        }
+
+        /* 各白カードの基本ベース */
+        .sub-card {
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.04);
+            padding: 6px 14px; 
+            width: 100%;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: center; 
+        }
+
+        /* 縦幅比率の黄金バランス指定 */
+        .card-ratio-item     { flex: 1.4; } /* 🏆 1位：記念品カード */
+        .card-ratio-location { flex: 1.1; } /* 🥈 2位：通過スポット */
+        .card-ratio-distance { flex: 0.7; } /* ➍ 4位：累計走行距離 */
+
+        /* 🥉 3位：2枚横並びのカード用コンテナ */
+        .grid-row {
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 14px; 
+            width: 100%;
+            flex: 0.9; 
+        }
+        .grid-row .sub-card {
+            height: 100%;
+        }
+
+        /* 画面の高さ（vh）に合わせて文字サイズが自動で伸縮する計算式 */
+        .label { 
+            font-size: clamp(0.65rem, 1.8vh, 0.85rem); 
+            color: #666; 
+            font-weight: bold; 
+            margin-bottom:clamp(2px, 1.5vh, 6px); 
+            display: block; 
+        }
+        
+        .val { 
+            font-size: clamp(1.3rem, 3.8vh, 2.2rem); 
+            font-weight: bold; 
+            color: var(--primary-blue); 
+            line-height: 1.1; 
+        }
+        
+        .unit { 
+            font-size: clamp(0.7rem, 1.8vh, 0.9rem); 
+            color: #888; 
+            margin-left: 3px; 
+        }
+
+        /* パーツごとのサイズ調整 */
+        .location-box { 
+            background: #e3f2fd; 
+            color: #0d47a1; 
+            padding: 16px 10px; 
+            border-radius: 12px; 
+            font-weight: bold; 
+            font-size: clamp(0.9rem, 2.5vh, 1.4rem); 
+            border: 1px solid #bbdefb; 
+            margin-bottom: 14px; 
+        }
+
+        .item-box { 
+            background: #fff3e0; 
+            color: #e65100; 
+            padding: 10px 10px; 
+            border-radius: 12px; 
+            font-size: clamp(0.8rem, 2.5vh, 1.25rem); 
+            font-weight: bold; 
+            border: 1px solid #ffb74d; 
+            margin-bottom: clamp(2px, 2vh, 14px);
+        }
+
+        /* 【鉄壁の盾】画面の高さが 700px 以下の小さいスマホの時は、サイズを強制的に引き締める！ */
+        @media (max-height: 700px) {
+            .responsive-outer-container { gap: 8px !important; }
+            .location-box { padding: 4px 10px !important; margin-bottom: 10px !important; border-radius: 8px !important; }
+            .item-box { padding: 4px 10px !important; margin-bottom: 10px !important; border-radius: 8px !important; }
+            .label { margin-bottom: 2px !important; }
+            #start-date-display { margin-top: 4px !important; }
+        }
+
+        .progress-container { background: #eee; height: 6px; border-radius: 4px; margin: 4px 0; overflow: hidden; }
+        .progress-bar { background: var(--primary-blue); height: 100%; transition: width 0.5s ease; }
+
+        /* タブバーの設定（最下部に固定） */
+        #tab-bar { position: fixed; bottom: 0; width: 100%; height: 70px; background: rgba(255,255,255,0.95); display: flex; border-top: 1px solid #ddd; backdrop-filter: blur(10px); z-index: 1000; }
+        .tab-item { flex: 1; border: none; background: none; color: #999; font-size: 0.75rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .tab-item.active { color: var(--primary-blue); font-weight: bold; }
+        .tab-icon { font-size: 1.4rem; margin-bottom: 2px; }
+
+        .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 8px; padding: 5px 2px; }
+        .item-slot { background: #eee; border-radius: 12px; padding: 8px; font-size: 0.65rem; color: #aaa; filter: grayscale(1); transition: 0.2s; cursor: pointer; }
+        .item-slot.unlocked { background: white; color: #333; filter: grayscale(0); border: 1px solid #ffe0b2; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+        
+        /* 履歴用アコーディオン＆マンスリーカードCSS */
+        .month-group { margin-bottom: 15px; text-align: left; }
+
+        /* 月ごとの区切り（最後の月以外にうっすら線） */
+        .month-group:not(:last-child) {
+            padding-bottom: 8px;
+            margin-bottom: 16px;
+            border-bottom: 1px dashed rgba(0,0,0,0.15);
+        }
+        
+        /* マンスリーカード（ヘッダー） */
+        .month-header { 
+            background: #e3f2fd; 
+            color: #0d47a1; 
+            padding: 12px 14px; 
+            border-radius: 14px; 
+            border: 1px solid #bbdefb; 
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.03);
+            user-select: none;
+        }
+        .month-header-top { display: flex; justify-content: space-between; align-items: center; }
+        .month-title { font-size: 1.1rem; font-weight: bold; display: flex; align-items: center; gap: 6px; }
+        .month-arrow { font-size: 0.9rem; transition: transform 0.2s; color: #0d47a1; }
+        .month-header.collapsed .month-arrow { transform: rotate(-90deg); }
+        
+        /* 🌟 改良：キーワード枠（タグ）を横並びにするコンテナ */
+        .month-badge-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 4px;
+            margin-bottom: 4px;
+        }
+
+        /* 🌟 改良：キーワード枠（タグ）共通スタイル */
+        .month-badge { 
+            font-size: 0.7rem; 
+            font-weight: bold; 
+            padding: 3px 10px; 
+            border-radius: 20px; 
+            display: inline-block;
+        }
+
+        /* 🌟 改良：イベント称号・ボーナス枠（オレンジ系で目立たせる） */
+        .event-badge {
+            background: white; 
+            color: #e65100; 
+            border: 1px solid #ffb74d;
+        }
+
+        /* 🌟 改良：通過した都道府県枠（スッキリしたブルー系） */
+        .pref-badge {
+            background: white; 
+            color: #007bff; 
+            border: 1px solid #bbdefb;
+        }
+
+        /* マンスリーまとめ数値エリア（4カラム） */
+        .month-summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: rgba(255,255,255,0.6); padding: 6px; border-radius: 8px; margin-top: 4px; }
+        .month-summary-item { text-align: center; }
+        .month-summary-label { font-size: 0.55rem; color: #555; display: block; font-weight: bold; white-space: nowrap; }
+        .month-summary-val { font-size: 0.85rem; font-weight: bold; color: #0d47a1; }
+
+        /* 子要素のログリストコンテナ */
+        .month-content { transition: max-height 0.2s ease-out; overflow: hidden; padding-top: 6px; padding-left: 4px; padding-right: 4px;}
+        .month-content.hidden { display: none; }
+
+        /* 個別の走行ログカード */
+        .log-card { background: white; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; text-align: left; box-shadow: 0 2px 5px rgba(0,0,0,0.03); border-left: 4px solid var(--soft-blue); }
+        .log-date { font-size: 0.75rem; color: #666; flex: 1; }
+        .log-dist { font-size: 1rem; font-weight: bold; color: var(--primary-blue); flex: 1; text-align: center; }
+        .log-time { font-size: 0.8rem; color: #888; flex: 1; text-align: right; }
+
+        /* 接続ボタンエリア：最下部に完全固定 */
+        .bottom-action-area { flex-shrink: 0; width: 100%; padding-bottom: 4px; }
+        button.primary { width: 100%; height: 48px; border-radius: 12px; border: none; background: var(--success-green); color: white; font-weight: bold; font-size: 1rem; box-shadow: 0 3px 0 #1e7e34; cursor: pointer; }
+        button.primary:active { transform: translateY(2px); box-shadow: 0 1px 0 #1e7e34; }
+        button.trip-end { background: var(--danger-red); box-shadow: 0 3px 0 #a71d2a; }
+        button.trip-end:active { box-shadow: 0 1px 0 #a71d2a; }
+        
+        #start-date-display { font-size: clamp(0.55rem, 1.5vh, 0.68rem); color: #888; margin-top: clamp(4px, 2vh, 8px); text-align: center; line-height: 1.2; }
+        #overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 2000; justify-content: center; align-items: center; }
+        #popup { background: white; width: 85%; max-width: 350px; padding: 25px; border-radius: 24px; text-align: center; }
+
+        /* 整備タブ用のスタイル */
+        .setting-card { background: white; padding: 15px; border-radius: 14px; box-shadow: 0 3px 10px rgba(0,0,0,0.05); text-align: left; margin-bottom: 12px; }
+        .setting-title { font-size: 0.95rem; font-weight: bold; margin-top: 0; margin-bottom: 16px; color: #444; border-bottom: 2px solid var(--bg-gray); padding-bottom: 8px; }
+        .backup-section { display: flex; gap: 10px; justify-content: center; }
+        .backup-btn { flex: 1; background: #e3f2fd; color: #0d47a1; border: 1px solid #bbdefb; padding: 12px; border-radius: 10px; font-size: 0.9rem; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        .backup-btn:active { background: #d0e7ff; }
+    </style>
+</head>
+<body>
+
+<div id="overlay" onclick="closePopup()">
+    <div id="popup" onclick="event.stopPropagation()">
+        <div id="popup-icon" style="font-size: 4rem; margin-bottom: 10px;"></div>
+        <h2 id="popup-title" style="margin: 0; font-size: 1.3rem; color: var(--primary-blue);"></h2>
+        <div id="popup-content" style="margin: 15px 0; line-height: 1.6; font-size: 1rem; color: #555;"></div>
+        <div id="popup-item" style="color:var(--accent-orange); font-weight:bold; margin-bottom: 15px;"></div>
+        <button class="primary" onclick="closePopup()" style="padding: 10px 30px; height:auto;">閉じる</button>
+    </div>
+</div>
+
+<div id="app-container">
+    <div id="tab-main" class="tab-content active">
+        <div class="app-title">🇯🇵 バーチャル🚲日本一周</div>
+        
+        <div class="responsive-outer-container">
+            <div class="sub-card card-ratio-location">
+                <span class="label">🏁 現在の通過スポット</span>
+                <div id="location" class="location-box">---</div>
+                <div class="progress-container"><div id="progress-bar" class="progress-bar" style="width: 0%"></div></div>
+                <div id="next-goal" style="font-size:clamp(0.65rem, 1.7vh, 0.8rem); color:#666;">---</div>
+            </div>
+
+            <div class="sub-card card-ratio-item">
+                <span class="label">🎁 到着記念！</span>
+                <div id="special-item" class="item-box">---</div>
+                <span class="label">⚡️ 速度</span>
+                <div><span id="speed" class="val" style="color:var(--accent-orange); font-size: clamp(1.5rem, 4vh, 2.8rem);">0.0</span><span class="unit">km/h</span></div>
+            </div>
+
+            <div class="grid-row">
+                <div class="sub-card">
+                    <span class="label">ケイデンス</span>
+                    <div><span id="cadence" class="val">0</span><span class="unit">rpm</span></div>
+                </div>
+                <div class="sub-card">
+                    <span class="label">本日の走行 / 消費</span>
+                    <div><span id="today-time" class="val" style="font-size:clamp(1.1rem, 3.2vh, 1.8rem);">0</span><span class="unit">分</span></div>
+                    <div style="border-top:1px solid #eee; margin-top:3px; padding-top:3px;">
+                        <span id="today-calories" style="font-size:clamp(0.85rem, 2.4vh, 1.3rem); color:var(--danger-red); font-weight:bold;">0</span><span class="unit">kcal</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sub-card card-ratio-distance">
+                <span class="label">累計走行距離</span>
+                <div><span id="distance" class="val">0.00</span><span class="unit">km</span></div>
+            </div>
+        </div>
+        
+        <div class="bottom-action-area">
+            <button id="connect-btn" class="primary">センサーを接続して出発！</button>
+            <div id="start-date-display">旅を始めよう！</div>
+        </div>
+    </div>
+
+    <div id="tab-log" class="tab-content">
+        <h3 style="padding: 10px; margin: 0;">📅 走行の足跡</h3>
+        <div id="log-list"></div>
+    </div>
+
+    <div id="tab-collection" class="tab-content">
+        <h3 style="padding: 10px; margin: 0;">📖 記念品図鑑</h3>
+        <p style="font-size:0.8rem; margin: 0 0 10px;">コンプリート：<span id="unlocked-count">0 / 90</span></p>
+        <div class="collection-grid" id="collection-grid"></div>
+    </div>
+
+    <div id="tab-setting" class="tab-content">
+        <h3 style="padding: 10px; margin: 0;">🔧 旅の整備</h3>
+        
+        <div class="setting-card">
+            <div class="setting-title">💾 データのバックアップ</div>
+            <div class="backup-section">
+                <button class="backup-btn" onclick="exportData()">⏫  書き出し</button>
+                <button class="backup-btn" onclick="importData()">⏬  読み込み</button>
+                <input type="file" id="import-file" accept=".json" style="display:none">
+            </div>
+            <p style="font-size:0.8rem; color:#777; margin: 8px 0 0; text-align:center;">スマホの機種変更時などにファイルをご利用ください。</p>
+        </div>
+
+        <div class="setting-card" style="border: 1px solid #ffb74d; background: #fff3e0;">
+            <div class="setting-title" style="color: #e65100; border-bottom-color: #ffb74d;">⚠ データの初期化</div>
+            <p style="font-size:0.8rem; color:#666; margin: 0 0 12px 0;">これまでの日本一周の走行距離、獲得した記念品、走行履歴がすべて消去されます。</p>
+            <button id="reset" style="background:var(--danger-red); color:white; border:none; padding:10px; border-radius:10px; font-size:0.9rem; font-weight:bold; width:100%; cursor:pointer;" onclick="resetAllData()">旅を完全にリセットする</button>
+        </div>
+    </div>
+</div>
+
+<div id="tab-bar">
+    <button class="tab-item active" onclick="showTab('main')"><span class="tab-icon">🚲</span>メイン</button>
+    <button class="tab-item" onclick="showTab('log')"><span class="tab-icon">📅</span>履歴</button>
+    <button class="tab-item" onclick="showTab('collection')"><span class="tab-icon">📖</span>図鑑</button>
+    <button class="tab-item" onclick="showTab('setting')"><span class="tab-icon">🔧</span>整備</button>
+</div>
+
+<script>
+    const WHEEL_CIRC = 2.096;
+   const checkpoints = [
+        // 東海・甲信地方
+        {km: 0, name: "🏠 自宅 (愛知)", item: "🧳 旅のしおり", txt: "いよいよ日本一周へ出発！47都道府県すべての制覇を目指して、まずは近くのあの場所へ。"},
+        {km: 8, name: "熱田神宮 (愛知)", item: "🦐 えびふりゃー", txt: "旅の安全を祈願して大好きなえびふりゃーでパワー補給！"},
+        {km: 40, name: "岡崎城 (愛知)", item: "🍲 八丁味噌うどん", txt: "徳川家康公の生誕地。ここから本格的に東を目指します。"},
+        {km: 70, name: "豊橋 (愛知)", item: "🎆 手筒花火", txt: "愛知県の東の端。大迫力の手筒花火に感動！"},
+        {km: 120, name: "浜名湖 (静岡)", item: "🥧 うなぎパイ", txt: "広大な浜名湖。潮風が気持ちいい！"},
+        {km: 250, name: "三保の松原 (静岡)", item: "🗻 富士山の絶景", txt: "松林越しに見える富士山はまさに日本の宝。"},
+        {km: 360, name: "富士山五合目 (山梨)", item: "🥣 ほうとう", txt: "山梨県へ寄り道！富士山の雄大さを間近で体感。"},
+        {km: 470, name: "諏訪湖 (長野)", item: "🍎 信州リンゴ", txt: "信州の美しい湖。ここから再び海側へ向かって下ります。"},
+
+        // 関東地方
+        {km: 560, name: "小田原城 (神奈川)", item: "🍢 小田原かまぼこ", txt: "箱根を越えて神奈川県へ突入。"},
+        {km: 620, name: "横浜みなとみらい (神奈川)", item: "🥟 肉まん", txt: "中華街でエネルギー補給。夜景も綺麗です。"},
+        {km: 680, name: "東京タワー (東京)", item: "🍣 握り寿司", txt: "日本の首都、東京！都会の風を感じます。"},
+        {km: 688, name: "浅草・雷門 (東京)", item: "🏮 提灯お守り", txt: "東京タワーからわずか8km！下町情緒あふれる浅草へ連続到着！"},
+        {km: 760, name: "幕張海岸 (千葉)", item: "🥜 落花生", txt: "千葉県へ。東京湾沿いを快走します。"},
+        {km: 840, name: "筑波山 (茨城)", item: "🥢 水戸納豆", txt: "茨城県を北上。粘り強く進みましょう。"},
+        {km: 930, name: "日光東照宮 (栃木)", item: "🥟 宇都宮餃子", txt: "栃木県へ。豪華絢爛な彫刻が出迎えてくれます。"},
+        {km: 945, name: "宇都宮 (栃木)", item: "🥤 レモン牛乳", txt: "日光からすぐ！本場の宇都宮餃子とレモン牛乳を満喫。"},
+        {km: 1020, name: "尾瀬ヶ原 (群馬)", item: "🥢 水上温泉饅頭", txt: "群馬県に突入。大自然の湿原が広がります。"},
+
+        // 東北地方
+        {km: 1120, name: "会津若松城 (福島)", item: "🍜 喜多方ラーメン", txt: "東北地方へ！歴史の重みを感じつつ朝ラーを一杯。"},
+        {km: 1250, name: "松島 (宮城)", item: "⛴️ 笹かまぼこ", txt: "日本三景の宮城。海に浮かぶ島々が美しい。"},
+        {km: 1262, name: "仙台・国分町 (宮城)", item: "👅 牛タン", txt: "松島から目と鼻の先！名物の牛タンを堪能。"},
+        {km: 1380, name: "銀山温泉 (山形)", item: "🍒 さくらんぼ", txt: "山形県へ。ノスタルジックな温泉街。"},
+        {km: 1500, name: "中尊寺金色堂 (岩手)", item: "🍡 ずんだ餅", txt: "岩手県。金色に輝くお堂に圧倒されます。"},
+        {km: 1620, name: "盛岡 (岩手)", item: "🍜 盛岡冷麺", txt: "わんこそばと冷麺、岩手グルメを満喫. "},
+        {km: 1750, name: "八戸港 (青森)", item: "🥣 せんべい汁", txt: "青森県に上陸。活気ある朝市が名物。"},
+        {km: 1840, name: "十和田湖 (青森)", item: "🍎 りんごジュース", txt: "神秘的な湖。青森の空気が清々しい！"},
+        {km: 1855, name: "奥入瀬渓流 (青森)", item: "🍨 苔ソフト", txt: "十和田湖のすぐ隣！美しい渓流のセセラギを聴きながら。"},
+        {km: 1960, name: "田沢湖 (秋田)", item: "👹 きりたんぽ鍋", txt: "秋田県へ。日本一深い湖がお出迎え。"},
+        {km: 2080, name: "竜飛崎 (青森)", item: "🌊 本州最北端証明", txt: "【いよいよ北海道へ！】青函トンネルの真上を越えます。"},
+
+        // 北海道地方
+        {km: 2090, name: "函館・五稜郭 (北海道)", item: "🦑 いかそうめん", txt: "【北海道上陸！】ついに北の大地へ立ちました。"},
+        {km: 2220, name: "登別温泉 (北海道)", item: "👹 地獄谷の砂", txt: "名湯のパワーで、これまでの疲れを癒やします。"},
+        {km: 2360, name: "襟裳岬 (北海道)", item: "🎵 襟裳の春", txt: "風の強い岬。北海道の広さを実感。"},
+        {km: 2550, name: "釧路湿原 (北海道)", item: "🥣 勝手丼", txt: "日本最大の湿原。どこまでも続く緑。"},
+        {km: 2780, name: "知床五湖 (北海道)", item: "🐟 ホッケの開き", txt: "世界自然遺産。手付かずの大自然。"},
+        {km: 3000, name: "宗谷岬 (北海道)", item: "🦀 毛ガニ", txt: "【日本最北端】到達！ここが旅の大きな節目！"},
+        {km: 3230, name: "旭山動物園 (北海道)", item: "🍜 旭川ラーメン", txt: "動物たちの生き生きとした姿に感動！"},
+        {km: 3320, name: "美瑛・白金青い池 (北海道)", item: "🌽 焼きとうきび", txt: "旭川からほど近い、幻想的なコバルトブルーの池。"},
+        {km: 3450, name: "札幌大通公園 (北海道)", item: "🥘 ジンギスカン", txt: "北の中心地。美味しいものでお祝い！"},
+        {km: 3490, name: "小樽運河 (北海道)", item: "🕯️ ガラス細工", txt: "札幌からすぐ！ガス灯が灯るノスタルジックな風景。"},
+        {km: 3680, name: "ニセコ (北海道)", item: "🥔 ジャガイモ", txt: "羊蹄山を眺めながらの爽快ライド。"},
+        {km: 3850, name: "洞爺湖 (北海道)", item: "🌋 有珠山模型", txt: "キラキラ光る湖面が美しい。"},
+        {km: 4050, name: "大沼国定公園 (北海道)", item: "🍡 大沼だんご", txt: "函館の手前にある絶景の公園。"},
+        {km: 4120, name: "函館山 (北海道)", item: "🌃 100万ドルの夜景", txt: "【さらば北海道！】フェリーで本州（日本海側）へ！"},
+
+        // 北陸・甲信越地方
+        {km: 4130, name: "大間崎 (青森)", item: "🐟 本マグロ", txt: "【本州帰還！】マグロ一本釣りの町に到着。"},
+        {km: 4350, name: "男鹿半島 (秋田)", item: "🌾 あきたこまち", txt: "なまはげ登場！日本海を南下開始。"},
+        {km: 4600, name: "萬代橋 (新潟)", item: "🌾 笹団子", txt: "米どころ新潟。広い空が広がります。"},
+        {km: 4850, name: "弥彦神社 (新潟)", item: "🍙 魚沼産コシヒカリ", txt: "越後の一宮。美味しいお米でエネルギー満タン。"},
+        {km: 5050, name: "富山湾 (富山)", item: "🍣 寒ブリ", txt: "富山県へ。海越しに見える立山連峰は最高のご馳走。"},
+        {km: 5300, name: "能登半島 (石川)", item: "🥢 輪島塗", txt: "石川県へ。豊かな自然と伝統が息づく半島。"},
+        {km: 5450, name: "兼六園 (石川)", item: "🍦 金箔ソフト", txt: "加賀百万石の優雅な空気を味わいます。"},
+        {km: 5680, name: "東尋坊 (福井)", item: "🍜 越前そば", txt: "福井県へ。断崖絶壁の大迫力。"},
+
+        // 近畿地方（前半）
+        {km: 5850, name: "天橋立 (京都)", item: "🦀 松葉ガニ", txt: "京都府北部。龍が天に昇るような絶景。"},
+        {km: 6000, name: "琵琶湖 (滋賀)", item: "🥩 近江牛", txt: "滋賀県へ！日本最大の湖の周りをぐるっと一周。"},
+        {km: 6015, name: "彦根城 (滋賀)", item: "🐱 ひこにゃんグッズ", txt: "琵琶湖畔からすぐ！国宝の天守がお出迎え。"},
+        {km: 6150, name: "平城京跡 (奈良)", item: "🪙 和同開珎", txt: "奈良県へ。かつての巨大な都の跡地で、歴史ロマンあふれる古銭を発見！"},
+        {km: 6160, name: "奈良公園 (奈良)", item: "🦌 鹿せんべい", txt: "平城京からすぐ近く！たくさんの鹿たちと触れ合います。"},
+        {km: 6280, name: "清水寺 (京都)", item: "🍵 宇治抹茶", txt: "京都の市内へ。歴史ある舞台からの絶景。"},
+        {km: 6380, name: "道頓堀 (大阪)", item: "🐙 たこ焼き", txt: "大阪府に突入！賑やかな街並みをラストスパート。"},
+        {km: 6392, name: "大阪城 (大阪)", item: "👑 黄金の茶室", txt: "道頓堀からわずか12km！大迫力の天守閣で秀吉ゆかりのきらびやかなお宝を見学！"},
+        {km: 6440, name: "姫路城 (兵庫)", item: "🏯 白鷺城模型", txt: "兵庫県。真っ白で美しい国宝のお城。"},
+        {km: 6580, name: "高野山 (和歌山)", item: "🍊 有田みかん", txt: "和歌山県へ。神聖な山の空気でリフレッシュ。"},
+
+        // 中国地方
+        {km: 6750, name: "鳥取砂丘 (鳥取)", item: "🏜️ 砂丘梨", txt: "鳥取県。一面の砂の世界は日本じゃないみたい。"},
+        {km: 6920, name: "松江城 (島根)", item: "🍵 抹茶と和菓子", txt: "島根県へ。宍道湖の夕日に癒されます。"},
+        {km: 6940, name: "出雲大社 (島根)", item: "🥢 出雲そば", txt: "松江からすぐ！縁結びの神様へこれまでの旅の感謝を。"},
+        {km: 7120, name: "秋吉台 (山口)", item: "🍊 夏みかんゼリー", txt: "山口県。日本最大級のカルスト台地を快走. "},
+        {km: 7220, name: "厳島神社 (広島)", item: "🍁 もみじ饅頭", txt: "広島県. 海に浮かぶ大鳥居は感動的です。"},
+        {km: 7235, name: "広島平和記念公園 (広島)", item: "🍋 広島レモン", txt: "宮島から近く。平和への祈りを込めて。"},
+        {km: 7380, name: "倉敷美観地区 (岡山)", item: "🍡 きびだんご", txt: "岡山県。白壁の美しい町並みをのんびり散策。"},
+        {km: 7480, name: "瀬戸大橋 (岡山)", item: "👖 デニム", txt: "【いよいよ四国へ！】本州から四国へ海を渡ります。"},
+
+        // 四国地方
+        {km: 7510, name: "高松・栗林公園 (香川)", item: "🍜 讃岐うどん", txt: "四国上陸！香川県の一歩ごとに変わる美しい庭園。"},
+        {km: 7522, name: "琴平・金刀比羅宮 (香川)", item: "🍦 おいりソフト", txt: "うどんを食べてすぐ！長い石段の参道に挑戦。"},
+        {km: 7650, name: "徳島・鳴門の渦潮 (徳島)", item: "🍠 鳴門金時", txt: "徳島県へ。激しい渦潮の大迫力。"},
+        {km: 7800, name: "室戸岬 (高知)", item: "🐟 鰹のタタキ", txt: "高知県へ。太平洋のダイナミックな海岸線。"},
+        {km: 7920, name: "桂浜 (高知)", item: "👤 龍馬像", txt: "坂本龍馬と一緒に太平洋の水平線を眺めます。"},
+        {km: 8050, name: "四万十川 (高知)", item: "🐟 鮎の塩焼き", txt: "沈下橋を渡る、最後の清流体験。"},
+        {km: 8200, name: "松山城 (愛媛)", item: "🍊 愛媛みかん", txt: "愛媛県。美しくそびえる現存天守。"},
+        {km: 8212, name: "道後温泉 (愛媛)", item: "🍡 坊っちゃん団子", txt: "松山城からすぐ！日本最古の名湯でリフレッシュ。"},
+        {km: 8350, name: "しまなみ海道 (愛媛)", item: "🍋 しまなみレモン", txt: "サイクリストの聖地を渡り、一旦本州を経由して九州へ！"},
+
+        // 九州・沖縄地方
+        {km: 8550, name: "門司港レトロ (福岡)", item: "🍛 焼きカレー", txt: "【九州上陸！】福岡県、大正ロマンの港町。"},
+        {km: 8660, name: "博多・中洲 (福岡)", item: "🍜 豚骨ラーメン", txt: "賑やかな屋台の灯りに誘われて一杯。"},
+        {km: 8672, name: "太宰府天満宮 (福岡)", item: "🍡 梅ヶ枝餅", txt: "博多からすぐ！焼きたてのお餅が美味しい。"},
+        {km: 8780, name: "吉野ヶ里遺跡 (佐賀)", item: "🍇 佐賀ほのか", txt: "佐賀県へ。古代のロマンあふれる広大な遺跡。"},
+        {km: 8900, name: "グラバー園 (長崎)", item: "🥮 カステラ", txt: "長崎県。坂の街と異国文化が混ざり合う美しい景色。"},
+        {km: 9050, name: "熊本城 (熊本)", item: "🥕 からし蓮根", txt: "熊本県。力強い武者返しの石垣。"},
+        {km: 9180, name: "阿蘇山 (熊本)", item: "🥛 阿蘇牛乳", txt: "世界規模のカルデラ。地球の息吹を感じます。"},
+        {km: 9350, name: "別府温泉 (大分)", item: "♨ 温泉たまご", txt: "大分県へ。湯煙に包まれる温泉天国。"},
+        {km: 9365, name: "由布院 (大分)", item: "🍯 蜂蜜ソフト", txt: "別府から山を越えてすぐ。由布岳の麓の美しい町。"},
+        {km: 9500, name: "高千穂峡 (宮崎)", item: "🍗 チキン南蛮", txt: "宮崎県。神話の世界のような神秘的な渓谷。"},
+        {km: 9650, name: "青島海岸 (宮崎)", item: "🥭 マンゴー", txt: "南国ムード溢れる爽快な海岸線。"},
+        {km: 9662, name: "日南海岸 (宮崎)", item: "🗿 モアイ像", txt: "青島からすぐ近く！太平洋をバックに並ぶモアイ像と記念撮影。"},
+        {km: 9800, name: "桜島 (鹿児島)", item: "🌋 桜島大根", txt: "鹿児島県。噴煙を上げる火山の圧倒的な存在感。"},
+        {km: 9950, name: "指宿温泉 (鹿児島)", item: "🍠 さつま芋スティック", txt: "薩摩半島の南端。名物の砂むし温泉。"},
+        {km: 10100, name: "那覇・国際通り (沖縄)", item: "🥞 サーターアンダギー", txt: "【沖縄へ寄り道！】南国の風とハイビスカスがお出迎え。"},
+        {km: 10115, name: "首里城 (沖縄)", item: "🐷 ラフテー", txt: "国際通りから目と鼻の先！琉球王国の歴史を感じて。"},
+        {km: 10300, name: "鹿児島港 (鹿児島)", item: "👑 九州制覇バッジ", txt: "沖縄から戻り、いよいよ本土最終ルートへ北上開始！"},
+
+        // ラストスパート（近畿・東海）
+        {km: 10800, name: "元乃隅神社 (山口)", item: "🍗 長州地鶏串", txt: "九州・沖縄を終え本州へ帰還！海へ続く赤い鳥居の絶景に圧倒されます。"},
+        {km: 11400, name: "伏見稲荷大社 (京都)", item: "🦊 きつねうどん", txt: "千本鳥居をくぐって旅の終盤をお参り。いよいよゴールが見えてきました！"},
+        {km: 11950, name: "伊勢神宮 (三重)", item: "🍵 伊勢茶", txt: "三重県まで帰ってきました！お伊勢参りでこれまでの長い旅の無事を感謝。"},
+        {km: 11958, name: "おかげ横丁 (三重)", item: "🍡 赤福もち", txt: "内宮からわずか8km！名物の赤福で最後のエネルギー補給。"},
+        {km: 12450, name: "ナガシマスパーランド (三重)", item: "🎡 遊園地チケット", txt: "ここを越えれば、ついにあの懐かしい我が家へ！"},
+        {km: 12470, name: "🏠 自宅 (愛知)", item: "👑 日本一周認定証", txt: "【祝・日本一周達成！】感動のゴール！本当にお疲れ様でした！"}
+    ];
+
+    const getToday = () => { const n = new Date(); return `${n.getFullYear()}/${n.getMonth()+1}/${n.getDate()}`; };
+
+    const lastAccessDate = localStorage.getItem('last_access_date');
+    const todayStr = getToday();
+    if (lastAccessDate !== todayStr) {
+        localStorage.setItem('today_min', 0);
+        localStorage.setItem('today_dist', 0);
+        localStorage.setItem('last_access_date', todayStr);
+    }
+
+    let totalDist = parseFloat(localStorage.getItem('bike_dist')) || 0;
+    let totalMinutesToday = parseFloat(localStorage.getItem('today_min')) || 0;
+    let totalDistToday = parseFloat(localStorage.getItem('today_dist')) || 0;
+    let lastCheckedKm = parseFloat(localStorage.getItem('last_checked_km')) || -1;
+    
+    let isRiding = false, sessionDist = 0, sessionStart = 0;
+    let lastCC = -1, lastCCT = -1;
+    let isFinishing = false;
+    let hasNotified30Min = false;
+
+    function showTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(c => { c.classList.remove('active'); });
+        document.querySelectorAll('.tab-item').forEach(i => { i.classList.remove('active'); });
+        
+        const targetTab = document.getElementById('tab-' + tabName);
+        if (targetTab) { targetTab.classList.add('active'); }
+        
+        const items = document.querySelectorAll('.tab-item');
+        if (tabName === 'main') items[0].classList.add('active');
+        if (tabName === 'log') items[1].classList.add('active');
+        if (tabName === 'collection') items[2].classList.add('active');
+        if (tabName === 'setting') items[3].classList.add('active');
+        
+        if (tabName === 'collection') updateCollection();
+        if (tabName === 'log') updateLogDisplay();
+    }
+
+    function playBicycleHornSound() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const now = audioCtx.currentTime;
+            const playTone = (startTime, duration, frequency, volume) => {
+                const osc = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(frequency, startTime);
+                if (frequency > 1000) osc.type = 'square';
+                gainNode.gain.setValueAtTime(volume, startTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+                osc.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            };
+            playTone(now, 0.15, 880, 0.3);
+            playTone(now + 0.2, 0.25, 880, 0.3);
+            playTone(now + 0.5, 0.1, 1500, 0.2);
+            playTone(now + 0.6, 0.1, 1500, 0.2);
+            playTone(now + 0.7, 0.3, 1700, 0.1);
+        } catch(e) { console.log("タイマーサウンド再生エラー:", e); }
+    }
+
+    function updateDisplay() {
+        document.getElementById('distance').innerText = totalDist.toFixed(2);
+        const currentSessionDist = isRiding ? sessionDist : 0;
+        const displayTodayDist = totalDistToday + currentSessionDist;
+        document.getElementById('today-calories').innerText = Math.floor(displayTodayDist * 30);
+        const currentSessionMin = isRiding ? (Date.now() - sessionStart)/60000 : 0;
+        document.getElementById('today-time').innerText = Math.floor(totalMinutesToday + currentSessionMin);
+        document.getElementById('start-date-display').innerText = localStorage.getItem('start_date') ? "旅の開始日：" + localStorage.getItem('start_date') : "旅を始めよう！";
+
+        if (isRiding && !hasNotified30Min && currentSessionMin >= 30) {
+            hasNotified30Min = true; 
+            playBicycleHornSound();
+            if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300]);
+            document.getElementById('popup-icon').innerText = '⏱️';
+            document.getElementById('popup-title').innerText = "30分達成！";
+            document.getElementById('popup-content').innerText = "素晴らしい！今回の目標の30分間を漕ぎ切りました！ナイスライドです！";
+            document.getElementById('popup-item').innerText = "🏃 ナイスライド！目標クリア！";
+            document.getElementById('overlay').style.display = 'flex';
+        }
+
+        let cur = checkpoints[0], next = checkpoints[checkpoints.length-1];
+        checkpoints.forEach((cp, i) => { if(totalDist >= cp.km) { cur = cp; next = checkpoints[i+1] || cp; } });
+
+        document.getElementById('location').innerText = cur.name;
+        document.getElementById('special-item').innerText = cur.item;
+        if (totalDist >= checkpoints[checkpoints.length - 1].km) {
+            // まだ達成日が保存されていなければ、今日の日付（YYYY/MM/DD）を保存
+            if (!localStorage.getItem('clear_date')) {
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                const dd = String(today.getDate()).padStart(2, '0');
+                localStorage.setItem('clear_date', `${yyyy}/${mm}/${dd}`);
+            }
+
+            // 保存された達成日を取得
+            const clearDate = localStorage.getItem('clear_date');
+
+            document.getElementById('next-goal').innerText = ` おかえり！${clearDate} 日本一周達成🎉`;
+            document.getElementById('progress-bar').style.width = "100%";
+        } else if (next !== cur) {
+            // 通常の道中
+            const prog = ((totalDist - cur.km) / (next.km - cur.km)) * 100;
+            document.getElementById('next-goal').innerText = `次：${next.name} まで ${(next.km - totalDist).toFixed(1)}km`;
+            document.getElementById('progress-bar').style.width = prog + "%";
+        }
+        if (!isFinishing && isRiding && cur.km > lastCheckedKm) {
+            lastCheckedKm = cur.km;
+            localStorage.setItem('last_checked_km', lastCheckedKm);
+            openDetailPopup(cur, "到着！🎊");
+        }
+    }
+
+    function openDetailPopup(cp, customTitle, isSilent) {
+        if (!isSilent) {
+            if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const now = audioCtx.currentTime;
+                
+                // 🏆 日本一周達成（最後のチェックポイント）の時の超豪華演出！
+                if (cp.km === 12470) {
+                    if (navigator.vibrate) navigator.vibrate([500, 100, 500, 100, 500, 100, 1000]);
+                    
+                    const playFanfare = (startTime, baseFreq) => {
+                        const p = (time, dur, f) => {
+                            const osc = audioCtx.createOscillator();
+                            const gainNode = audioCtx.createGain();
+                            osc.type = 'triangle';
+                            osc.frequency.setValueAtTime(f, time);
+                            gainNode.gain.setValueAtTime(0.2, time);
+                            gainNode.gain.exponentialRampToValueAtTime(0.01, time + dur);
+                            osc.connect(gainNode);
+                            gainNode.connect(audioCtx.destination);
+                            osc.start(time);
+                            osc.stop(time + dur);
+                        };
+                        p(startTime,        0.1, baseFreq);         
+                        p(startTime + 0.12, 0.1, baseFreq);         
+                        p(startTime + 0.24, 0.1, baseFreq);         
+                        p(startTime + 0.36, 0.4, baseFreq * 1.5);   
+                    };
+
+                    playFanfare(now,        523.25); 
+                    playFanfare(now + 0.8,  587.33); 
+                    playFanfare(now + 1.6,  659.25); 
+                    
+                    setTimeout(() => {
+                        const finalFrequecies = [523.25, 659.25, 783.99, 1046.50]; 
+                        finalFrequecies.forEach(freq => {
+                            const osc = audioCtx.createOscillator();
+                            const gainNode = audioCtx.createGain();
+                            osc.type = 'sine';
+                            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+                            osc.connect(gainNode);
+                            gainNode.connect(audioCtx.destination);
+                            osc.start();
+                            osc.stop(audioCtx.currentTime + 1.5);
+                        });
+                    }, 2400);
+
+                    // ✨【新機能】画面全体に紙吹雪を降らせる！
+                    for (let i = 0; i < 100; i++) {
+                        const confetti = document.createElement('div');
+                        const colors = ['#ff0055', '#0099ff', '#ffcc00', '#22ff88', '#b555ff', '#ff8800'];
+                        
+                        confetti.style.position = 'fixed';
+                        confetti.style.zIndex = '9999';
+                        confetti.style.width = Math.random() * 8 + 6 + 'px';
+                        confetti.style.height = Math.random() * 12 + 8 + 'px';
+                        confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                        
+                        // 画面最上部のランダムな横位置からスタート
+                        confetti.style.left = Math.random() * 100 + 'vw';
+                        confetti.style.top = -Math.random() * 20 + 'px';
+                        confetti.style.opacity = Math.random();
+                        confetti.style.borderRadius = '2px';
+                        
+                        document.body.appendChild(confetti);
+                        
+                        // アニメーションの計算（ひらひら落とす）
+                        let posY = parseFloat(confetti.style.top);
+                        let posX = parseFloat(confetti.style.left);
+                        let angle = Math.random() * 360;
+                        const speedY = Math.random() * 3 + 2; 
+                        const speedX = Math.sin(Math.random() * 5) * 0.5;
+                        const rotationSpeed = Math.random() * 4 + 2;
+
+                        const fall = () => {
+                            posY += speedY;
+                            posX += speedX;
+                            angle += rotationSpeed;
+                            
+                            confetti.style.top = posY + 'px';
+                            confetti.style.left = posX + 'vw';
+                            confetti.style.transform = `rotateX(${angle}deg) rotateY(${angle/2}deg)`;
+                            
+                            // 画面の下に消えたら要素を削除、残っていればアニメーション継続
+                            if (posY < window.innerHeight) {
+                                requestAnimationFrame(fall);
+                            } else {
+                                confetti.remove();
+                            }
+                        };
+                        
+                        // ちょっとだけ時間差をつけて落とし始める（より自然に見せるため）
+                        setTimeout(fall, Math.random() * 2000);
+                    }
+
+                } else {
+                    // 🎵 通常のチェックポイント用のファンファーレ（いつもの）
+                    const playChord = (startTime, duration, frequencies) => {
+                        frequencies.forEach(freq => {
+                            const osc = audioCtx.createOscillator();
+                            const gainNode = audioCtx.createGain();
+                            osc.type = 'triangle';
+                            osc.frequency.setValueAtTime(freq, startTime);
+                            gainNode.gain.setValueAtTime(0.2, startTime);
+                            gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+                            osc.connect(gainNode);
+                            gainNode.connect(audioCtx.destination);
+                            osc.start(startTime);
+                            osc.stop(startTime + duration);
+                        });
+                    };
+                    playChord(now, 0.12, [523.25]);
+                    playChord(now + 0.15, 0.12, [659.25]);
+                    playChord(now + 0.30, 0.12, [783.99]);
+                    playChord(now + 0.45, 0.60, [523.25, 659.25, 1046.50]); 
+                }
+            } catch(e) { console.log("オーディオ再生エラー:", e); }
+        }
+        const emojiMatch = cp.item.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]/u);
+        document.getElementById('popup-icon').innerText = emojiMatch ? emojiMatch[0] : '🎁';
+        document.getElementById('popup-title').innerText = customTitle || cp.name;
+        document.getElementById('popup-content').innerText = cp.txt;
+        document.getElementById('popup-item').innerText = "記念品: " + cp.item;
+        document.getElementById('overlay').style.display = 'flex';
+    }
+
+    function closePopup() { document.getElementById('overlay').style.display = 'none'; }
+    function resetAllData() { if(confirm("旅の記録をすべてリセットしますか？\n（履歴や図鑑も含め全てのデータが消去されます）")) { localStorage.clear(); location.reload(); } }
+
+    async function connect() {
+        const btn = document.getElementById('connect-btn');
+        if (isRiding) { finishTrip(); return; }
+        try {
+            const device = await navigator.bluetooth.requestDevice({ filters: [{ services: ['cycling_speed_and_cadence'] }] });
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService('cycling_speed_and_cadence');
+            const char = await service.getCharacteristic('csc_measurement');
+            await char.startNotifications();
+            isRiding = true; sessionDist = 0; sessionStart = Date.now(); 
+            hasNotified30Min = false; 
+            btn.innerText = "旅を終了して保存"; btn.classList.add('trip-end');
+            
+            if(totalDist === 0 && lastCheckedKm === -1) {
+                lastCheckedKm = 0;
+                localStorage.setItem('last_checked_km', 0);
+                openDetailPopup(checkpoints[0], "出発！🚲");
+            }
+
+            char.addEventListener('characteristicvaluechanged', (e) => {
+                const v = e.target.value;
+                const flags = v.getUint8(0);
+                let offset = 1;
+                if (flags & 0x01) offset += 6; 
+                if (flags & 0x02) {
+                    const cc = v.getUint16(offset, true); offset += 2;
+                    const cct = v.getUint16(offset, true);
+                    if(lastCC !== -1 && cct !== lastCCT) {
+                        if(!localStorage.getItem('start_date')) localStorage.setItem('start_date', getToday());
+                        let cd = cc - lastCC; if(cd < 0) cd += 65536;
+                        let ctd = cct - lastCCT; if(ctd < 0) ctd += 65536;
+                        const rpm = (cd / (ctd / 1024)) * 60;
+                        document.getElementById('cadence').innerText = Math.floor(rpm);
+                        const speedKmh = (rpm * WHEEL_CIRC * 60) / 1000;
+                        document.getElementById('speed').innerText = speedKmh.toFixed(1);
+                        const d = (cd * WHEEL_CIRC) / 1000;
+                        totalDist += d; sessionDist += d; updateDisplay();
+                        localStorage.setItem('bike_dist', totalDist);
+                    }
+                    lastCC = cc; lastCCT = cct;
+                }
+            });
+        } catch(e) { alert("センサー接続エラーが発生しました。"); console.error(e); }
+    }
+
+    function finishTrip() {
+        if (!confirm("本日の走行を保存して終了しますか？")) return;
+        isFinishing = true;
+        const sessionDurationMin = (Date.now() - sessionStart) / 60000;
+        totalMinutesToday += sessionDurationMin;
+        totalDistToday += sessionDist;
+        localStorage.setItem('bike_dist', totalDist);
+        localStorage.setItem('today_min', totalMinutesToday);
+        localStorage.setItem('today_dist', totalDistToday);
+        localStorage.setItem('last_checked_km', lastCheckedKm);
+        
+        let logs = JSON.parse(localStorage.getItem('bike_logs') || '[]');
+        const today = getToday();
+        const existingLogIndex = logs.findIndex(l => l.date === today);
+
+        if (existingLogIndex !== -1) {
+            let currentDist = parseFloat(logs[existingLogIndex].dist);
+            let currentTime = parseInt(logs[existingLogIndex].min);
+            logs[existingLogIndex].dist = (currentDist + sessionDist).toFixed(2);
+            logs[existingLogIndex].min = currentTime + Math.max(0, Math.round(sessionDurationMin));
+            logs[existingLogIndex].endTotalDist = totalDist.toFixed(2); 
+        } else {
+            logs.push({ 
+                date: today, 
+                dist: sessionDist.toFixed(2), 
+                min: Math.max(1, Math.round(sessionDurationMin)),
+                endTotalDist: totalDist.toFixed(2) 
+            });
+        }
+        localStorage.setItem('bike_logs', JSON.stringify(logs));
+        location.reload();
+    }
+
+    function updateCollection() {
+        const grid = document.getElementById('collection-grid');
+        let count = 0;
+        grid.innerHTML = checkpoints.map((cp, idx) => {
+            const isOpen = totalDist >= cp.km;
+            if(isOpen) count++;
+            return `<div class="item-slot ${isOpen ? 'unlocked' : ''}" onclick="${isOpen ? `openDetailPopup(checkpoints[${idx}],null,true)` : ''}">
+                <div style="font-size:1.5rem;">${isOpen ? cp.item.split(' ')[0] : '？'}</div>
+                <div style="font-weight:bold; font-size:0.5rem; margin-top:2px;">${isOpen ? cp.name.split(' ')[0] : '???'}</div>
+            </div>`;
+        }).join('');
+        document.getElementById('unlocked-count').innerText = `${count} / ${checkpoints.length}`;
+    }
+
+    function toggleMonth(headerElement) {
+        headerElement.classList.toggle('collapsed');
+        const content = headerElement.nextElementSibling;
+        content.classList.toggle('hidden');
+    }
+
+    function updateLogDisplay() {
+        const logs = JSON.parse(localStorage.getItem('bike_logs') || '[]');
+        const listContainer = document.getElementById('log-list');
+        
+        if (logs.length === 0) {
+            listContainer.innerHTML = '<p style="font-size:0.85rem; color:#888; text-align:center; margin-top:20px;">まだ走行履歴がありません。最初の旅に出かけましょう！</p>';
+            return;
+        }
+
+        const sortedChronLogs = logs.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+        
+        const monthlyRanges = {};
+        let previousEndDist = 0; 
+
+        sortedChronLogs.forEach(log => {
+            const dateParts = log.date.split('/'); 
+            const monthKey = `${dateParts[0]}年${dateParts[1]}月`;
+            
+            if (!monthlyRanges[monthKey]) {
+                monthlyRanges[monthKey] = {
+                    startDist: previousEndDist, 
+                    endDist: 0,
+                    logs: [],
+                    totalDist: 0,
+                    totalMin: 0
+                };
+            }
+            
+            const currentEndDist = log.endTotalDist ? parseFloat(log.endTotalDist) : previousEndDist + parseFloat(log.dist);
+            monthlyRanges[monthKey].endDist = currentEndDist;
+            monthlyRanges[monthKey].logs.push(log);
+            monthlyRanges[monthKey].totalDist += parseFloat(log.dist);
+            monthlyRanges[monthKey].totalMin += parseInt(log.min);
+            
+            previousEndDist = currentEndDist;
+        });
+
+        const sortedMonths = Object.keys(monthlyRanges).sort((a, b) => {
+            const parseMonth = (str) => {
+                const m = str.match(/(\d+)年(\d+)月/);
+                return parseInt(m[1]) * 12 + parseInt(m[2]);
+            };
+            return parseMonth(b) - parseMonth(a);
+        });
+
+        listContainer.innerHTML = sortedMonths.map((monthKey, monthIdx) => {
+            const mData = monthlyRanges[monthKey];
+            const monthLogs = mData.logs.slice().reverse(); 
+
+            let monthItemsCount = 0;
+            checkpoints.forEach(cp => {
+                if (cp.km === 0) {
+                    if (mData.startDist <= 0 && mData.endDist >= 0) monthItemsCount++;
+                } else {
+                    if (cp.km > mData.startDist && cp.km <= mData.endDist) monthItemsCount++;
+                }
+            });
+
+            // 🌟 改良：通過した都道府県を一つずつ配列に格納していく
+            let prefectures = [];
+            const s = mData.startDist;
+            const e = mData.endDist;
+
+            if (s <= 120 && e >= 0)       prefectures.push("愛知");
+            if (s < 360 && e > 120)     prefectures.push("静岡");
+            if (s < 470 && e > 360)     prefectures.push("山梨・長野");
+            if (s < 620 && e > 470)     prefectures.push("神奈川");
+            if (s < 760 && e > 620)     prefectures.push("東京");
+            if (s < 840 && e > 760)     prefectures.push("千葉");
+            if (s < 930 && e > 840)     prefectures.push("茨城・栃木");
+            if (s < 1020 && e > 930)    prefectures.push("栃木・群馬");
+            if (s < 1250 && e > 1020)   prefectures.push("福島");
+            if (s < 1380 && e > 1250)   prefectures.push("宮城");
+            if (s < 1500 && e > 1380)   prefectures.push("山形");
+            if (s < 1750 && e > 1500)   prefectures.push("岩手");
+            if (s < 2080 && e > 1750)   prefectures.push("青森");
+            if (s < 4120 && e > 2080)   prefectures.push("北海道");
+            if (s < 4350 && e > 4120)   prefectures.push("青森");
+            if (s < 4600 && e > 4350)   prefectures.push("秋田");
+            if (s < 5050 && e > 4600)   prefectures.push("新潟");
+            if (s < 5300 && e > 5050)   prefectures.push("富山");
+            if (s < 5680 && e > 5300)   prefectures.push("石川");
+            if (s < 5850 && e > 5680)   prefectures.push("福井");
+            if (s < 6000 && e > 5850)   prefectures.push("京都");
+            if (s < 6150 && e > 6000)   prefectures.push("滋賀");
+            if (s < 6280 && e > 6150)   prefectures.push("奈良");
+            if (s < 6380 && e > 6280)   prefectures.push("京都");
+            if (s < 6440 && e > 6380)   prefectures.push("大阪");
+            if (s < 6580 && e > 6440)   prefectures.push("兵庫");
+            if (s < 6750 && e > 6580)   prefectures.push("和歌山");
+            if (s < 6920 && e > 6750)   prefectures.push("鳥取");
+            if (s < 7120 && e > 6920)   prefectures.push("島根");
+            if (s < 7220 && e > 7120)   prefectures.push("山口");
+            if (s < 7380 && e > 7220)   prefectures.push("広島");
+            if (s < 7480 && e > 7380)   prefectures.push("岡山");
+            if (s < 7650 && e > 7480)   prefectures.push("香川");
+            if (s < 7800 && e > 7650)   prefectures.push("徳島");
+            if (s < 8200 && e > 7800)   prefectures.push("高知");
+            if (s < 8550 && e > 8200)   prefectures.push("愛媛");
+            if (s < 8780 && e > 8550)   prefectures.push("福岡");
+            if (s < 8900 && e > 8780)   prefectures.push("佐賀");
+            if (s < 9050 && e > 8900)   prefectures.push("長崎");
+            if (s < 9350 && e > 9050)   prefectures.push("熊本");
+            if (s < 9500 && e > 9350)   prefectures.push("大分");
+            if (s < 9800 && e > 9500)   prefectures.push("宮崎");
+            if (s < 10100 && e > 9800)  prefectures.push("鹿児島");
+            if (s < 10300 && e > 10100) prefectures.push("沖縄");
+            if (s < 10800 && e > 10300) prefectures.push("鹿児島");
+            if (s < 11400 && e > 10800) prefectures.push("山口");
+            if (s < 11950 && e > 11400) prefectures.push("京都");
+            if (s < 12450 && e > 11950) prefectures.push("三重");
+            if (e > 12450)              prefectures.push("愛知");
+
+            if (prefectures.length === 0) prefectures.push("愛知");
+
+            // 🌟 改良：大イベント称号メッセージ（上書き用ではなく独立した変数へ）
+            let eventMsg = "";
+            if (s <= 120 && e > 120)     eventMsg = "いざ新天地！静岡へ突入🎉";
+            if (s <= 560 && e > 560)     eventMsg = "💥 天下の険！箱根越えを制す"; 
+            if (s <= 620 && e > 620)     eventMsg = "ついに大都会！東京初上陸🎉"; 
+            if (s <= 1020 && e > 1020)   eventMsg = "みちのく街道！東北地方突入🎉"; 
+            if (s <= 2080 && e > 2080)   eventMsg = "海を越えて！初の北海道ライド🎉"; 
+            if (s <= 2780 && e > 2780)   eventMsg = "💥 大自然の猛威！知床峠を攻略"; 
+            if (s <= 3000 && e > 3000)   eventMsg = "日本最北端！宗谷岬に到達🎉"; 
+            if (s <= 4120 && e > 4120)   eventMsg = "津軽海峡を渡り、本州帰還🎉"; 
+            if (s <= 5050 && e > 5050)   eventMsg = "💥 北陸最大の難所！断崖絶壁の親不知を突破"; 
+            if (s <= 6580 && e > 6580)   eventMsg = "💥 限界突破の激坂！聖地・高野山ヒルクライム達成"; 
+            if (s <= 7480 && e > 7480)   eventMsg = "瀬戸内を渡って、四国初上陸🎉"; 
+            if (s <= 8550 && e > 8550)   eventMsg = "関門海峡突破！九州初上陸🎉"; 
+            if (s <= 10100 && e > 10100) eventMsg = "めんそーれ！南国沖縄上陸🎉"; 
+            if (s <= 11950 && e > 11950) eventMsg = "💥 帰路の試練！伊勢の険しき峠道を走り抜く"; 
+            if (mData.totalDist >= 300 && e < 12470) eventMsg = "驚異の爆走！大移動を成し遂げた月";
+
+            // 特別な節目・大いに褒めるイベント
+            const sThousand = Math.floor(s / 1000);
+            const eThousand = Math.floor(e / 1000);
+            const isThousandBoundary = eThousand > sThousand && eThousand > 0;
+
+            if (e >= 12470) {
+                eventMsg = "⭐ 感動のゴール！日本一周を達成！ ⭐";
+            } else if (isThousandBoundary) {
+                eventMsg = `⭐ 累計${eThousand * 1000}キロ突破！ ⭐`;
+            } 
+
+            // 🌟 改良：HTML組み立て。イベントメッセージと都道府県タグをコンテナに並べる
+            let badgesHtml = '<div class="month-badge-container">';
+            if (eventMsg) {
+                badgesHtml += `<span class="month-badge event-badge">${eventMsg}</span>`;
+            }
+            prefectures.forEach(pref => {
+                badgesHtml += `<span class="month-badge pref-badge">${pref}</span>`;
+            });
+            badgesHtml += '</div>';
+
+            const isFirstMonth = monthIdx === 0;
+            const collapsedClass = isFirstMonth ? '' : 'collapsed';
+            const hiddenClass = isFirstMonth ? '' : 'hidden';
+
+            const logsHtml = monthLogs.map(l => `
+                <div class="log-card">
+                    <div class="log-date">${l.date}</div>
+                    <div class="log-dist">${l.dist}<span style="font-size:0.6rem; margin-left:2px;">km</span></div>
+                    <div class="log-time">${l.min}分</div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="month-group">
+                    <div class="month-header ${collapsedClass}" onclick="toggleMonth(this)">
+                        <div class="month-header-top">
+                            <div class="month-title">🚲${monthKey}</div>
+                            <div class="month-arrow">▼</div>
+                        </div>
+                        ${badgesHtml}
+                        <div class="month-summary-grid">
+                            <div class="month-summary-item">
+                                <span class="month-summary-label">走行距離</span>
+                                <span class="month-summary-val">${mData.totalDist.toFixed(1)}<span style="font-size:0.5rem; font-weight:normal; margin-left:1px;">km</span></span>
+                            </div>
+                            <div class="month-summary-item">
+                                <span class="month-summary-label">走行時間</span>
+                                <span class="month-summary-val">${mData.totalMin}<span style="font-size:0.5rem; font-weight:normal; margin-left:1px;">分</span></span>
+                            </div>
+                            <div class="month-summary-item">
+                                <span class="month-summary-label">走った日数</span>
+                                <span class="month-summary-val">${monthLogs.length}<span style="font-size:0.5rem; font-weight:normal; margin-left:1px;">日</span></span>
+                            </div>
+                            <div class="month-summary-item">
+                                <span class="month-summary-label">獲得記念品</span>
+                                <span class="month-summary-val" style="color:var(--accent-orange);">${monthItemsCount}<span style="font-size:0.5rem; font-weight:normal; margin-left:1px; color:#555;">個</span></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="month-content ${hiddenClass}">
+                        ${logsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function exportData() {
+        const data = {
+            bike_dist: localStorage.getItem('bike_dist'),
+            today_min: localStorage.getItem('today_min'),
+            today_dist: localStorage.getItem('today_dist'),
+            last_checked_km: localStorage.getItem('last_checked_km'),
+            start_date: localStorage.getItem('start_date'),
+            bike_logs: localStorage.getItem('bike_logs')
+        };
+        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'bike_backup_' + new Date().toISOString().slice(0,10) + '.json';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+    }
+
+    function importData() { document.getElementById('import-file').click(); }
+
+    document.getElementById('import-file').addEventListener('change', function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (confirm("データを読み込みます。\n現在の記録は上書きされます。")) {
+                    if (data.bike_dist != null) localStorage.setItem('bike_dist', data.bike_dist);
+                    if (data.today_min != null) localStorage.setItem('today_min', data.today_min);
+                    if (data.today_dist != null) localStorage.setItem('today_dist', data.today_dist);
+                    if (data.last_checked_km != null) localStorage.setItem('last_checked_km', data.last_checked_km);
+                    if (data.start_date != null) localStorage.setItem('start_date', data.start_date);
+                    if (data.bike_logs != null) localStorage.setItem('bike_logs', data.bike_logs);
+                    if (data.clear_date != null) localStorage.setItem('clear_date', data.clear_date);
+                    alert("データの読み込みが完了しました！"); location.reload();
+                }
+            } catch(err) { alert("バックアップファイルが壊れているか形式が違います"); }
+        };
+        reader.readAsText(file);
+    });
+
+    document.getElementById('connect-btn').onclick = connect;
+    updateDisplay();
+    setInterval(() => { if (isRiding) updateDisplay(); }, 1000);
+</script>
+</body>
+</html>
